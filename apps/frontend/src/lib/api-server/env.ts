@@ -30,7 +30,9 @@ export const serverEnv = {
   X_CLIENT_SECRET: process.env.X_CLIENT_SECRET || '',
   X_CALLBACK_URL: process.env.X_CALLBACK_URL || '',
 
-  // TwitterAPI.io (twitter-stream)
+  // Server-only. The feed can use a compatible search host with its own key.
+  TWITTER_FEED_ORIGIN: process.env.TWITTER_FEED_ORIGIN?.trim() || '',
+  TWITTER_FEED_API_KEY: process.env.TWITTER_FEED_API_KEY?.trim() || '',
   TWITTER_STREAM_API_KEY: process.env.TWITTER_STREAM_API_KEY || '',
 
   // Cron

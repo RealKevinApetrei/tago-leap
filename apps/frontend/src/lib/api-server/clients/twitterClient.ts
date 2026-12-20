@@ -1,8 +1,7 @@
 import { serverEnv } from '../env';
 
 /**
- * TwitterAPI.io client for fetching real-time crypto tweets
- * Uses the twitter-stream monitoring service + user tweets API
+ * Crypto feed using the advanced search API
  */
 
 // KOL groups — split into two feed columns
@@ -64,7 +63,18 @@ interface AdvancedSearchResponse {
   next_cursor: string;
 }
 
-const API_BASE = 'https://api.twitterapi.io';
+function feedConfig() {
+  const { TWITTER_FEED_ORIGIN: origin, TWITTER_FEED_API_KEY: key } = serverEnv;
+  if (!origin && !key) {
+    return { base: 'https://api.twitterapi.io', apiKey: serverEnv.TWITTER_STREAM_API_KEY };
+  }
+  if (!origin || !key) throw new Error('Configure TWITTER_FEED_ORIGIN and TWITTER_FEED_API_KEY together');
+  const url = new URL(origin);
+  if (url.protocol !== 'https:' || url.href !== url.origin + '/') {
+    throw new Error('TWITTER_FEED_ORIGIN must be a bare HTTPS origin');
+  }
+  return { base: url.origin, apiKey: key };
+}
 
 /**
  * Fetch tweets from a list of accounts using the advanced_search endpoint.
@@ -74,7 +84,7 @@ async function searchTweetsByAccounts(
   accounts: string[],
   maxPages: number = 3,
 ): Promise<TwitterApiTweet[]> {
-  const apiKey = serverEnv.TWITTER_STREAM_API_KEY;
+  const { base, apiKey } = feedConfig();
   if (!apiKey) {
     throw new Error('TWITTER_STREAM_API_KEY is not configured');
   }
@@ -84,6 +94,7 @@ async function searchTweetsByAccounts(
   const query = `(${fromQuery}) -filter:replies`;
 
   const allTweets: TwitterApiTweet[] = [];
+  const seen = new Set<string>();
   let cursor = '';
 
   for (let page = 0; page < maxPages; page++) {
@@ -93,23 +104,25 @@ async function searchTweetsByAccounts(
     });
     if (cursor) params.set('cursor', cursor);
 
-    const url = `${API_BASE}/twitter/tweet/advanced_search?${params.toString()}`;
+    const url = `${base}/twitter/tweet/advanced_search?${params.toString()}`;
 
     const res = await fetch(url, {
       headers: { 'X-API-Key': apiKey },
+      redirect: 'error',
       next: { revalidate: 60 },
     });
 
     if (!res.ok) {
-      console.warn(`[twitterClient] advanced_search page ${page} error: ${res.status}`);
-      break;
+      // Throw before the route caches a partial feed as a successful refresh.
+      throw new Error(`advanced_search page ${page + 1} failed (HTTP ${res.status})`);
     }
 
     const json: AdvancedSearchResponse = await res.json();
-    const tweets = json.tweets || [];
-    allTweets.push(...tweets);
+    if (!Array.isArray(json.tweets)) throw new Error('Invalid feed response');
+    allTweets.push(...json.tweets);
 
-    if (!json.has_next_page || !json.next_cursor) break;
+    if (!json.has_next_page || !json.next_cursor || seen.has(json.next_cursor)) break;
+    seen.add(json.next_cursor);
     cursor = json.next_cursor;
   }
 
@@ -200,7 +213,7 @@ function extractMedia(tweet: TwitterApiTweet): { url: string; type: 'photo' | 'v
 // ========================================
 
 export function validateXConfig(): string | null {
-  return 'X OAuth is not configured. Feed uses TwitterAPI.io instead.';
+  return 'X OAuth is not configured. Feed uses advanced search instead.';
 }
 
 export function getAuthUrl(_state: string, _codeChallenge: string): string {

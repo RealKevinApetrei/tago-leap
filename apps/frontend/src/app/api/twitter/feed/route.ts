@@ -12,7 +12,7 @@ const CACHE_TTL = 2 * 60 * 1000; // 2 minute cache
 
 /**
  * GET /api/twitter/feed
- * Fetches real-time crypto tweets from monitored KOLs via twitterapi.io advanced_search
+ * Fetches real-time crypto tweets from monitored KOLs via advanced search
  */
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
@@ -20,11 +20,11 @@ export async function GET(request: NextRequest) {
   const limit = parseInt(searchParams.get('limit') || '50');
 
   try {
-    if (!serverEnv.TWITTER_STREAM_API_KEY) {
+    if (!serverEnv.TWITTER_STREAM_API_KEY && !serverEnv.TWITTER_FEED_ORIGIN && !serverEnv.TWITTER_FEED_API_KEY) {
       return NextResponse.json({
         tweets: [],
         source: 'api',
-        message: 'TWITTER_STREAM_API_KEY not configured',
+        message: 'Twitter feed credentials not configured',
       });
     }
 
